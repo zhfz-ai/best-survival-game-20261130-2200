@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall — Survive the Ashen Isle</title>
+<style>
+  :root {
+    --gold: #ffd76a;
+    --parch: #f2e3c0;
+    --panel: rgba(20, 26, 18, 0.82);
+    --line: rgba(255, 215, 106, 0.35);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #10140f; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #wrap { position: relative; width: 100vw; height: 100vh; }
+  canvas { display: block; width: 100%; height: 100%; object-fit: contain;
+    background: #1d2f22; image-rendering: auto; }
+
+  /* ---- top HUD ---- */
+  #hud { position: absolute; top: 0; left: 0; right: 0; display: flex;
+    justify-content: space-between; align-items: flex-start; padding: 12px 14px;
+    pointer-events: none; }
+  .vitals { display: flex; flex-direction: column; gap: 6px; width: 260px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; }
+  .bar-label { width: 26px; font-size: 16px; text-align: center; }
+  .bar { flex: 1; height: 16px; background: rgba(0,0,0,0.55);
+    border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .bar > div { height: 100%; transition: width 0.2s; }
+  #health-fill { background: linear-gradient(#ff7a6a, #d63a2a); }
+  #hunger-fill { background: linear-gradient(#ffc46a, #e08a1e); }
+  #stamina-fill { background: linear-gradient(#8ad6a0, #3f9e5f); }
+  .bar-num { width: 30px; color: #fff; font-size: 13px; font-weight: 700;
+    text-shadow: 0 1px 2px #000; }
+  .clock-box { display: flex; flex-direction: column; align-items: center; gap: 2px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 6px 14px; color: var(--parch); }
+  #day-label { font-size: 17px; font-weight: 800; letter-spacing: 0.5px; }
+  #phase-label { font-size: 11px; letter-spacing: 2px; color: var(--gold); }
+  #clock { position: relative; width: 34px; height: 34px; margin-top: 2px;
+    border: 2px solid var(--gold); border-radius: 50%; }
+  #clock-hand { position: absolute; left: 50%; top: 50%; width: 2px; height: 13px;
+    background: var(--gold); transform-origin: 50% 0; }
+  #clock::after { content: "☀"; position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%); font-size: 11px; }
+  .right-box { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  #score-label { color: #fff; font-size: 13px; font-weight: 600;
+    text-shadow: 0 1px 2px #000; background: var(--panel); padding: 5px 10px;
+    border: 1px solid var(--line); border-radius: 8px; }
+  #tool-label, #torch-label { color: var(--gold); font-size: 12px; font-weight: 700;
+    text-shadow: 0 1px 2px #000; }
+  .icon-btns { display: flex; gap: 6px; pointer-events: auto; }
+  .icon-btn { width: 36px; height: 36px; font-size: 17px; cursor: pointer;
+    background: var(--panel); color: var(--parch); border: 1px solid var(--line);
+    border-radius: 8px; }
+  .icon-btn:hover { background: rgba(60, 70, 45, 0.9); }
+
+  #objective { position: absolute; top: 86px; left: 50%; transform: translateX(-50%);
+    color: #fff; font-size: 14px; font-weight: 600; text-shadow: 0 1px 3px #000;
+    background: rgba(0,0,0,0.45); padding: 5px 14px; border-radius: 20px;
+    pointer-events: none; white-space: nowrap; }
+  #toast { position: absolute; top: 126px; left: 50%; transform: translateX(-50%);
+    color: #fff; font-size: 15px; font-weight: 700; text-shadow: 0 1px 3px #000;
+    background: rgba(0,0,0,0.55); padding: 7px 16px; border-radius: 8px;
+    opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap; }
+  #toast.show { opacity: 1; }
+
+  /* ---- hotbar ---- */
+  #hotbar { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; }
+  .slot { position: relative; width: 62px; height: 56px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px; display: flex;
+    flex-direction: column; align-items: center; justify-content: center; }
+  .slot.empty { opacity: 0.45; }
+  .slot-icon { font-size: 22px; line-height: 1; }
+  .slot-count { position: absolute; top: 2px; right: 6px; color: #fff;
+    font-size: 13px; font-weight: 800; text-shadow: 0 1px 2px #000; }
+  .slot-name { font-size: 9px; color: var(--parch); margin-top: 2px; }
+  #craft-btn { position: absolute; bottom: 12px; right: 14px; height: 56px;
+    padding: 0 18px; font-size: 15px; font-weight: 800; cursor: pointer;
+    color: #241a08; background: var(--gold); border: none; border-radius: 10px; }
+  #craft-btn:hover { background: #ffe08a; }
+  #help-line { position: absolute; bottom: 14px; left: 14px; color: rgba(255,255,255,0.75);
+    font-size: 12px; text-shadow: 0 1px 2px #000; pointer-events: none; max-width: 300px; }
+
+  /* ---- crafting panel ---- */
+  #craft-panel { position: absolute; right: 14px; bottom: 80px; width: 380px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; display: none; color: var(--parch); }
+  #craft-panel.show { display: block; }
+  #craft-panel h2 { font-size: 15px; margin-bottom: 8px; color: var(--gold); }
+  #craft-close { float: right; background: none; border: none; color: var(--parch);
+    font-size: 16px; cursor: pointer; }
+  .craft-row { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 8px;
+    width: 100%; text-align: left; background: rgba(255,215,106,0.08);
+    border: 1px solid rgba(255,215,106,0.2); border-radius: 8px; color: var(--parch);
+    padding: 8px; margin-bottom: 6px; cursor: pointer; font-family: inherit; }
+  .craft-row:hover { background: rgba(255,215,106,0.18); }
+  .craft-row.disabled { opacity: 0.5; }
+  .craft-key { font-weight: 800; color: var(--gold); }
+  .craft-name { font-weight: 700; font-size: 14px; }
+  .craft-cost { font-size: 12px; color: #ffd9a0; text-align: right; }
+  .craft-desc { grid-column: 2 / 4; font-size: 12px; opacity: 0.85; }
+
+  /* ---- overlays ---- */
+  .overlay { position: absolute; inset: 0; display: none; align-items: center;
+    justify-content: center; background: rgba(8, 12, 8, 0.72); z-index: 10; }
+  .overlay.show { display: flex; }
+  .card { max-width: 560px; width: 92%; background: #1c2417; border: 1px solid var(--line);
+    border-radius: 16px; padding: 28px 30px; color: var(--parch); text-align: center; }
+  .card h1 { font-size: 40px; color: var(--gold); letter-spacing: 2px; margin-bottom: 4px; }
+  .card h2 { font-size: 26px; color: var(--gold); margin-bottom: 8px; }
+  .card .sub { font-size: 15px; opacity: 0.9; margin-bottom: 14px; }
+  .card p { font-size: 14px; line-height: 1.55; margin-bottom: 10px; text-align: left; }
+  .card .keys { font-size: 13px; line-height: 1.8; text-align: left;
+    background: rgba(0,0,0,0.3); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
+  .card .keys b { color: var(--gold); }
+  .big-btn { font-size: 18px; font-weight: 800; padding: 12px 34px; cursor: pointer;
+    color: #241a08; background: var(--gold); border: none; border-radius: 10px; }
+  .big-btn:hover { background: #ffe08a; }
+  #end-stats { font-size: 15px; margin: 12px 0; }
+  #end-stats b { color: var(--gold); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="hud">
+    <div class="vitals">
+      <div class="bar-row"><span class="bar-label">❤️</span><div class="bar"><div id="health-fill" style="width:100%"></div></div><span class="bar-num" id="health-text">100</span></div>
+      <div class="bar-row"><span class="bar-label">🍖</span><div class="bar"><div id="hunger-fill" style="width:100%"></div></div><span class="bar-num" id="hunger-text">100</span></div>
+      <div class="bar-row"><span class="bar-label">⚡</span><div class="bar"><div id="stamina-fill" style="width:100%"></div></div><span class="bar-num" id="torch-label"></span></div>
+    </div>
+    <div class="clock-box">
+      <div id="day-label">Day 1 / 5</div>
+      <div id="clock"><div id="clock-hand"></div></div>
+      <div id="phase-label">DAWN</div>
+    </div>
+    <div class="right-box">
+      <div id="score-label">Wolves 0 · Crafted 0 · Gathered 0</div>
+      <div id="tool-label">Bare hands</div>
+      <div class="icon-btns">
+        <button class="icon-btn" id="mute-btn" title="Mute (M)">🔊</button>
+        <button class="icon-btn" id="pause-btn" title="Pause (P)">⏸</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="objective">Survive 5 days. Gather, craft, keep the fire lit.</div>
+  <div id="toast"></div>
+  <div id="hotbar"></div>
+  <div id="help-line">WASD move · Mouse aim · Click attack · E gather · Q eat · C craft · Shift sprint · P pause</div>
+  <button id="craft-btn">🔨 Craft (C)</button>
+
+  <div id="craft-panel">
+    <button id="craft-close" title="Close">✕</button>
+    <h2>Craft &amp; Build</h2>
+    <div id="craft-list"></div>
+  </div>
+
+  <div class="overlay show" id="title-screen">
+    <div class="card">
+      <h1>🔥 EMBERFALL</h1>
+      <div class="sub">Survive five nights on the Ashen Isle</div>
+      <p>Your boat is wreckage and the island is hungry. By day, gather wood, stone and
+      berries, raise a campfire and walls. By night, the wolves come out of the ash —
+      and the fire is the only thing they fear. Cook your meat, mind your hunger,
+      and see all five dawns.</p>
+      <div class="keys">
+        <b>WASD / Arrows</b> — move &nbsp;·&nbsp; <b>Shift</b> — sprint<br>
+        <b>Mouse</b> — aim &nbsp;·&nbsp; <b>Click / Space</b> — attack<br>
+        <b>E</b> — gather &nbsp;·&nbsp; <b>Q</b> — eat &nbsp;·&nbsp; <b>C</b> or <b>1–8</b> — craft<br>
+        <b>P</b> — pause &nbsp;·&nbsp; <b>M</b> — mute
+      </div>
+      <button class="big-btn" id="start-btn">▶ &nbsp;Begin Day 1</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="pause-screen">
+    <div class="card">
+      <h2>Paused</h2>
+      <p style="text-align:center">The island waits. The wolves do not.</p>
+      <button class="big-btn" id="resume-btn">Resume</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="end-screen">
+    <div class="card">
+      <h2 id="end-title">You survived Emberfall!</h2>
+      <div id="end-stats"></div>
+      <p id="end-sub" style="text-align:center"></p>
+      <button class="big-btn" id="restart-btn">↻ &nbsp;Play Again</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
